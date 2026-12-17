@@ -214,7 +214,10 @@ async function route(request: Request, env: Env) {
     if (encoder.encode(data.content).byteLength > MAX_BYTES) {
       throw new HttpError(413, "Clips must not exceed 256 KiB.");
     }
-    if (!["txt", "html", "md"].includes(String(data.format))) {
+    if (
+      typeof data.format !== "string" ||
+      !["txt", "html", "md"].includes(data.format)
+    ) {
       throw new HttpError(400, "Supported formats are txt, html, and md.");
     }
     if (

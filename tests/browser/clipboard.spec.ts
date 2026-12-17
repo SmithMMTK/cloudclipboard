@@ -6,7 +6,7 @@ test("create, unlock, preview, fetch raw, and delete an HTML clip", async ({
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("./");
   await page.getByLabel("ชื่อคลิป", { exact: true }).fill("โน้ตทดสอบ");
   await page
     .getByLabel("ข้อความที่ต้องการแชร์")
@@ -71,7 +71,7 @@ test("imports a Markdown file, renders it, and works on a narrow screen", async 
   context,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("./");
   await page.locator("#file-input").setInputFiles({
     name: "รายการงาน.md",
     mimeType: "text/markdown",

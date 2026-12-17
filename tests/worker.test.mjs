@@ -194,6 +194,7 @@ test("size limits count UTF-8 bytes, not just JavaScript string length", async (
 test("invalid formats, expiry, JSON, and content types are rejected", async () => {
   for (const overrides of [
     { format: "svg" },
+    { format: { toString: "txt" } },
     { ttlSeconds: -1 },
     { ttlSeconds: "86400" },
     { content: " \n " },

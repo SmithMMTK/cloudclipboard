@@ -3,6 +3,9 @@
 A small, personal-use cloud clipboard: paste text or import UTF-8 TXT, HTML, and
 Markdown files, then share a link and an automatically generated 8-digit PIN.
 
+[Open CloudClipboard](https://smithmmtk.github.io/cloudclipboard/) ·
+[Worker-hosted fallback](https://cloudclipboard.smithmmtk.workers.dev)
+
 The static frontend is published to GitHub Pages. A Cloudflare Worker and D1
 database handle storage, PIN checks, expiry, downloads, and deletion. The Worker
 can also serve the same frontend as a fallback.
