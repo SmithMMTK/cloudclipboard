@@ -275,6 +275,42 @@ async function route(request: Request, env: Env) {
     );
   }
 
+  const resetMatch = path.match(/^\/api\/clips\/([A-Za-z0-9_-]{22})\/pin$/);
+  if (resetMatch && request.method === "POST") {
+    await rateLimit(env, `pin-reset:${ipKey}`, 20, 3600);
+    const clip = await findClip(env, resetMatch[1]);
+    const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
+    if (
+      !token ||
+      !(await verify(
+        env.CLIP_SECRET,
+        `delete:${clip.id}:${token}`,
+        clip.delete_hash,
+      ))
+    ) {
+      throw new HttpError(403, "Only the creator can reset this PIN.");
+    }
+    await rateLimit(env, `pin-reset-clip:${clip.id}`, 5, 3600);
+    let pin: string;
+    let pinHash: string;
+    do {
+      pin = randomPin();
+      pinHash = await sign(env.CLIP_SECRET, `pin:${clip.id}:${pin}`);
+    } while (pinHash === clip.pin_hash);
+    const [updated] = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE clips SET pin_hash = ? WHERE id = ? AND pin_hash = ? AND expires_at > ?",
+      ).bind(pinHash, clip.id, clip.pin_hash, nowSeconds()),
+      env.DB.prepare("DELETE FROM rate_limits WHERE key = ?").bind(
+        `unlock-clip:${clip.id}`,
+      ),
+    ]);
+    if (!updated.meta.changes) {
+      throw new HttpError(409, "PIN changed. Please try again.");
+    }
+    return json({ id: clip.id, pin });
+  }
+
   const unlockMatch = path.match(/^\/api\/clips\/([A-Za-z0-9_-]{22})\/unlock$/);
   if (unlockMatch && request.method === "POST") {
     const id = unlockMatch[1];

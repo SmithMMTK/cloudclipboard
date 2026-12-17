@@ -21,11 +21,19 @@ can also serve the same frontend as a fallback.
   share URL again to generate fresh direct links.
 - HTML is returned as plain text by the raw API. HTML and Markdown previews are
   sanitized, sandboxed, and cannot run scripts or load external resources.
-- The browser stores only recent clip metadata and creator deletion tokens, not
-  content or PINs. Clearing browser storage loses deletion rights. Expiry still
-  applies, and expired records are cleaned up hourly.
+- Persistent browser storage contains recent clip metadata and creator tokens,
+  not content or PINs. A creator's PIN is remembered in tab-scoped session
+  storage, including across refreshes and same-tab navigation. Use **ดู PIN** in
+  the recent list or the owner controls on the unlock/reader page to see it again.
+- If that tab's PIN is unavailable, the creator can issue a new PIN using the
+  creator token stored in the same browser. The share URL is unchanged; the old
+  PIN stops working, but already-issued direct links remain valid until their
+  expiry (at most 15 minutes). Recipients cannot reset a PIN. Clearing persistent
+  browser storage loses creator recovery and deletion rights.
+- Expiry is enforced on every read, and expired records are cleaned up hourly.
 - Rate limits: 20 creates/hour/IP, 200 creates/day/account, 60 unlocks/hour/IP,
-  20 unlocks/15 minutes/clip, and 120 raw/download requests/minute/IP.
+  20 unlocks/15 minutes/clip, 120 raw/download requests/minute/IP, and PIN resets
+  limited to 20/hour/IP and 5/hour/clip.
 - Rate-limit records use keyed IP digests rather than raw IP addresses. Request
   logging is disabled in this project's Worker configuration.
 - This is **not end-to-end encryption**. Do not use it to share passwords,

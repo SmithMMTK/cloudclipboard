@@ -221,7 +221,10 @@
               ><button class="text-button" type="button" data-copy="pin">
                 คัดลอก PIN
               </button>
-              <p class="fine-print">เก็บ PIN นี้ไว้ ระบบจะไม่แสดงอีกหลังรีเฟรช</p>
+              <p class="fine-print">
+                ดู PIN ได้อีกจากรายการคลิปในแท็บนี้ หากปิดแท็บแล้ว ผู้สร้างสามารถออก PIN
+                ใหม่ได้
+              </p>
             </div>
             <div class="share-fields">
               <label class="field-label" for="share-url"
@@ -270,6 +273,12 @@
       </section>
 
       <section id="open-panel" hidden>
+        <div id="owner-tools" class="owner-tools" hidden>
+          <span>คุณสร้างคลิปนี้บนเครื่องนี้</span>
+          <button id="owner-pin" class="text-button" type="button">
+            ดู PIN / ออก PIN ใหม่
+          </button>
+        </div>
         <form id="unlock-form" class="card unlock-card">
           <p class="eyebrow">SOMETHING WAS SHARED WITH YOU</p>
           <h2>เปิดข้อความที่ส่งมา</h2>
@@ -351,9 +360,7 @@
       <section class="recent-section" aria-labelledby="recent-heading">
         <div class="section-heading">
           <h2 id="recent-heading">คลิปที่คุณสร้างบนเครื่องนี้</h2>
-          <span class="fine-print"
-            >เก็บเฉพาะข้อมูลสำหรับจัดการ ไม่เก็บเนื้อหาหรือ PIN</span
-          >
+          <span class="fine-print">ไม่เก็บเนื้อหา · จำ PIN เฉพาะแท็บนี้</span>
         </div>
         <div id="recent-clips" class="recent-clips"></div>
       </section>
@@ -363,6 +370,55 @@
         ><span>ไม่ใช่การเข้ารหัสแบบ end-to-end · คลิปหมดอายุจะเปิดไม่ได้ทันที</span>
       </footer>
     </main>
+    <dialog
+      id="pin-dialog"
+      class="pin-dialog"
+      aria-labelledby="pin-dialog-heading"
+    >
+      <div class="result-header">
+        <h2 id="pin-dialog-heading">PIN ของคลิป</h2>
+        <button id="pin-dialog-close" class="button secondary" type="button">
+          ปิด
+        </button>
+      </div>
+      <p id="pin-dialog-title" class="muted"></p>
+      <div id="pin-known" hidden>
+        <label class="field-label" for="owner-pin-value">PIN สำหรับผู้รับ</label>
+        <input id="owner-pin-value" class="pin-input mono" readonly />
+        <div class="button-row">
+          <button id="owner-copy-pin" class="button secondary" type="button">
+            คัดลอก PIN
+          </button>
+          <button
+            id="owner-copy-invitation"
+            class="button primary"
+            type="button"
+          >
+            คัดลอกลิงก์พร้อม PIN
+          </button>
+        </div>
+        <p class="fine-print">
+          จำ PIN เฉพาะแท็บนี้ รวมถึงเมื่อรีเฟรช ไม่บันทึก PIN ลงประวัติถาวรของเครื่อง
+        </p>
+        <button id="pin-reset-start" class="text-button" type="button">
+          PIN นี้ใช้ไม่ได้? ออก PIN ใหม่
+        </button>
+      </div>
+      <div id="pin-missing" hidden>
+        <p>
+          หากหา PIN เดิมไม่พบ หรือ PIN ที่จำไว้ใช้ไม่ได้ คุณสามารถออก PIN
+          ใหม่โดยใช้สิทธิ์ผู้สร้างที่อยู่ในเบราว์เซอร์นี้
+        </p>
+        <p class="fine-print">
+          ลิงก์แชร์เดิมยังใช้ได้ แต่ PIN เดิมจะใช้ไม่ได้ ต้องส่ง PIN ใหม่ให้ผู้รับ ส่วน Direct URI
+          ที่ออกไปแล้วอาจยังใช้ได้จนหมดอายุ ไม่เกิน 15 นาที
+        </p>
+        <button id="reset-pin" class="button primary wide" type="button">
+          ยืนยันออก PIN ใหม่
+        </button>
+      </div>
+      <p id="pin-dialog-status" role="status"></p>
+    </dialog>
     <noscript>ต้องเปิด JavaScript เพื่อใช้งาน CloudClipboard</noscript>
     <script>
       /* APP_SCRIPT */

@@ -179,6 +179,106 @@ test("only a creator deletion token can revoke a clip and its signed URLs", asyn
   assert.equal(raw.status, 404);
 });
 
+test("only the creator can issue a replacement PIN without changing the clip or its lifetime", async () => {
+  const clip = await create();
+  const other = await create();
+  const path = `/api/clips/${clip.id}/pin`;
+  for (const token of ["", clip.pin, other.deleteToken]) {
+    const rejected = await request(path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(rejected.status, 403);
+  }
+  const response = await request(path, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${clip.deleteToken}` },
+  });
+  assert.equal(response.status, 200);
+  const replacement = await response.json();
+  assert.equal(replacement.id, clip.id);
+  assert.notEqual(replacement.pin, clip.pin);
+  assert.equal("content" in replacement, false);
+  assert.equal("deleteToken" in replacement, false);
+  const stored = await db
+    .prepare("SELECT * FROM clips WHERE id = ?")
+    .bind(clip.id)
+    .first();
+  assert.notEqual(stored.pin_hash, replacement.pin);
+  assert.equal(stored.expires_at, clip.expiresAt);
+  assert.equal(stored.content, clip.content);
+  const oldPin = await request(`/api/clips/${clip.id}/unlock`, {
+    method: "POST",
+    body: { pin: clip.pin },
+  });
+  assert.equal(oldPin.status, 401);
+  const newPin = await request(`/api/clips/${clip.id}/unlock`, {
+    method: "POST",
+    body: { pin: replacement.pin },
+  });
+  assert.equal(newPin.status, 200);
+  const rawUrl = new URL(clip.rawUrl);
+  const raw = await request(`${rawUrl.pathname}${rawUrl.search}`);
+  assert.equal(raw.status, 200);
+  const removed = await request(`/api/clips/${clip.id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${clip.deleteToken}` },
+  });
+  assert.equal(removed.status, 204);
+});
+
+test("creator PIN recovery clears the clip lockout but cannot revive an expired clip", async () => {
+  const clip = await create();
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await request(`/api/clips/${clip.id}/unlock`, {
+      method: "POST",
+      body: { pin: clip.pin === "00000000" ? "99999999" : "00000000" },
+    });
+  }
+  const locked = await request(`/api/clips/${clip.id}/unlock`, {
+    method: "POST",
+    body: { pin: clip.pin },
+  });
+  assert.equal(locked.status, 429);
+  const recovered = await request(`/api/clips/${clip.id}/pin`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${clip.deleteToken}` },
+  });
+  assert.equal(recovered.status, 200);
+  const { pin } = await recovered.json();
+  const opened = await request(`/api/clips/${clip.id}/unlock`, {
+    method: "POST",
+    body: { pin },
+  });
+  assert.equal(opened.status, 200);
+  await db
+    .prepare("UPDATE clips SET expires_at = ? WHERE id = ?")
+    .bind(Math.floor(Date.now() / 1000) - 1, clip.id)
+    .run();
+  const expired = await request(`/api/clips/${clip.id}/pin`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${clip.deleteToken}` },
+  });
+  assert.equal(expired.status, 404);
+});
+
+test("repeated authenticated PIN resets are rate limited", async () => {
+  const clip = await create();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const response = await request(`/api/clips/${clip.id}/pin`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${clip.deleteToken}` },
+    });
+    assert.equal(response.status, 200);
+  }
+  const limited = await request(`/api/clips/${clip.id}/pin`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${clip.deleteToken}` },
+  });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
+});
+
 test("size limits count UTF-8 bytes, not just JavaScript string length", async () => {
   const response = await request("/api/clips", {
     method: "POST",

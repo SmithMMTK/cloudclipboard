@@ -112,3 +112,120 @@ test("imports a Markdown file, renders it, and works on a narrow screen", async 
   );
   expect(deleted.status()).toBe(204);
 });
+
+test("the creator can find the original PIN after opening and refreshing a share link", async ({
+  page,
+  context,
+  browser,
+}) => {
+  await page.goto("./");
+  await page.getByLabel("ชื่อคลิป", { exact: true }).fill("PIN ที่เปิดดูอีกครั้ง");
+  await page
+    .getByLabel("ข้อความที่ต้องการแชร์")
+    .fill("Keep my original PIN accessible.");
+  const response = page.waitForResponse(
+    (result) => result.url().endsWith("/api/clips") && result.status() === 201,
+  );
+  await page.getByRole("button", { name: /สร้างคลิปและลิงก์/ }).click();
+  const clip = await (await response).json();
+  const share = await page.locator("#share-url").inputValue();
+  const visitor = await browser.newContext();
+  try {
+    await page.goto(share);
+    await page.reload();
+    await expect(page.locator("#owner-tools")).toBeVisible();
+    await page.locator("#owner-pin").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByLabel("PIN สำหรับผู้รับ", { exact: true })).toHaveValue(
+      clip.pin,
+    );
+    await page.locator("#pin-dialog-close").click();
+    await page.getByLabel("PIN 8 หลัก").fill(clip.pin);
+    await page.locator("#unlock-button").click();
+    await expect(page.locator("#reader-panel")).toBeVisible();
+    await page.locator("#owner-pin").click();
+    await expect(page.getByLabel("PIN สำหรับผู้รับ", { exact: true })).toHaveValue(
+      clip.pin,
+    );
+    await page.locator("#pin-dialog-close").click();
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("cloudclipboard:created:v1")!),
+    );
+    expect(
+      saved.find((entry: { id: string }) => entry.id === clip.id),
+    ).not.toHaveProperty("pin");
+
+    const recipient = await visitor.newPage();
+    await recipient.goto(share);
+    await expect(recipient.locator("#owner-tools")).toBeHidden();
+    await expect(
+      recipient.getByRole("button", { name: /ดูหรือกู้ PIN/ }),
+    ).toHaveCount(0);
+    expect(new URL(share).searchParams.has("pin")).toBe(false);
+  } finally {
+    await visitor.close();
+    const deleted = await context.request.delete(
+      `${new URL(clip.rawUrl).origin}/api/clips/${clip.id}`,
+      {
+        headers: { Authorization: `Bearer ${clip.deleteToken}` },
+      },
+    );
+    expect(deleted.status()).toBe(204);
+  }
+});
+
+test("an existing creator can explicitly recover a missing PIN without changing the share URL", async ({
+  page,
+  context,
+}) => {
+  await page.goto("./");
+  await page.getByLabel("ชื่อคลิป", { exact: true }).fill("กู้ PIN คลิปเก่า");
+  await page
+    .getByLabel("ข้อความที่ต้องการแชร์")
+    .fill("A note created before PIN persistence.");
+  const response = page.waitForResponse(
+    (result) => result.url().endsWith("/api/clips") && result.status() === 201,
+  );
+  await page.getByRole("button", { name: /สร้างคลิปและลิงก์/ }).click();
+  const clip = await (await response).json();
+  const share = await page.locator("#share-url").inputValue();
+  try {
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await page
+      .getByRole("button", { name: "ดูหรือกู้ PIN ของคลิป กู้ PIN คลิปเก่า" })
+      .click();
+    await expect(page.locator("#pin-missing")).toBeVisible();
+    await expect(page.getByRole("dialog")).toContainText("PIN เดิมจะใช้ไม่ได้");
+    const replacement = page.waitForResponse(
+      (result) =>
+        result.url().endsWith(`/api/clips/${clip.id}/pin`) &&
+        result.status() === 200,
+    );
+    await page.getByRole("button", { name: "ยืนยันออก PIN ใหม่" }).click();
+    const { pin } = await (await replacement).json();
+    expect(pin).not.toBe(clip.pin);
+    await expect(page.getByLabel("PIN สำหรับผู้รับ", { exact: true })).toHaveValue(
+      pin,
+    );
+    await page.locator("#pin-dialog-close").click();
+    await page.goto(share);
+    await page.getByLabel("PIN 8 หลัก").fill(clip.pin);
+    await page.locator("#unlock-button").click();
+    await expect(page.getByRole("alert")).toContainText("PIN ไม่ถูกต้อง");
+    await page.getByLabel("PIN 8 หลัก").fill(pin);
+    await page.locator("#unlock-button").click();
+    await expect(page.locator("#reader-source")).toContainText(
+      "A note created before PIN persistence.",
+    );
+    expect(page.url()).toBe(share);
+  } finally {
+    const deleted = await context.request.delete(
+      `${new URL(clip.rawUrl).origin}/api/clips/${clip.id}`,
+      {
+        headers: { Authorization: `Bearer ${clip.deleteToken}` },
+      },
+    );
+    expect(deleted.status()).toBe(204);
+  }
+});

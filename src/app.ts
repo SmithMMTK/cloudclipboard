@@ -32,9 +32,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => {
 const input = (id: string) => $<HTMLInputElement>(id);
 const MAX_BYTES = 256 * 1024;
 const STORAGE_KEY = "cloudclipboard:created:v1";
+const PIN_KEY_PREFIX = "cloudclipboard:pin:";
+const sessionPins = new Map<string, { pin: string; expiresAt: number }>();
 const contentInput = $<HTMLTextAreaElement>("clip-content");
 const createForm = $<HTMLFormElement>("create-form");
 const unlockForm = $<HTMLFormElement>("unlock-form");
+const pinDialog = $<HTMLDialogElement>("pin-dialog");
+let pinOwner: SavedClip | undefined;
 let created: ClipResult | undefined;
 let current: ClipResult | undefined;
 let previewVisible = false;
@@ -90,6 +94,10 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
         "ไม่พบคลิปนี้ คลิปอาจหมดอายุหรือถูกลบแล้ว",
       "Clips must not exceed 256 KiB.": "เนื้อหาต้องมีขนาดไม่เกิน 256 KiB",
       "Only the creator can delete this clip.": "ไม่มีสิทธิ์ลบคลิปนี้",
+      "Only the creator can reset this PIN.":
+        "เฉพาะผู้สร้างคลิปในเบราว์เซอร์เดิมเท่านั้นที่ออก PIN ใหม่ได้",
+      "PIN changed. Please try again.":
+        "คลิปอาจมีการเปลี่ยน PIN หรือหมดอายุ กรุณาลองอีกครั้ง",
       "Service is not configured.": "ระบบยังตั้งค่าไม่สมบูรณ์",
       "Service unavailable. Please try again.": "ระบบไม่พร้อมใช้งาน กรุณาลองอีกครั้ง",
     };
@@ -116,6 +124,7 @@ function showView(view: "create" | "open") {
     $(`tab-${name}`).classList.toggle("active", name === view);
     $(`tab-${name}`).setAttribute("aria-pressed", String(name === view));
   }
+  updateOwnerTools();
 }
 
 function shareUrl(id: string) {
@@ -171,10 +180,82 @@ function saveList(clips: SavedClip[]) {
   }
 }
 
+function rememberPin(id: string, pin: string, expiresAt: number) {
+  const value = { pin, expiresAt };
+  sessionPins.set(id, value);
+  try {
+    sessionStorage.setItem(`${PIN_KEY_PREFIX}${id}`, JSON.stringify(value));
+  } catch {
+    // Keep the PIN available in this page when session storage is disabled.
+  }
+}
+
+function forgetPin(id: string) {
+  sessionPins.delete(id);
+  try {
+    sessionStorage.removeItem(`${PIN_KEY_PREFIX}${id}`);
+  } catch {
+    // Storage may be disabled by the browser.
+  }
+}
+
+function rememberedPin(id: string): string | undefined {
+  let value = sessionPins.get(id);
+  if (!value) {
+    try {
+      value = JSON.parse(
+        sessionStorage.getItem(`${PIN_KEY_PREFIX}${id}`) || "null",
+      );
+    } catch {
+      return;
+    }
+  }
+  if (
+    value &&
+    typeof value.pin === "string" &&
+    /^\d{8}$/.test(value.pin) &&
+    Number.isFinite(value.expiresAt) &&
+    value.expiresAt > Date.now() / 1000
+  ) {
+    return value.pin;
+  }
+  forgetPin(id);
+}
+
+function ownerForOpenClip() {
+  try {
+    const id = parseId(input("open-id").value);
+    return loadSaved().find((clip) => clip.id === id);
+  } catch {
+    return;
+  }
+}
+
+function updateOwnerTools() {
+  $("owner-tools").hidden = !ownerForOpenClip();
+}
+
+function updatePinDialog() {
+  if (!pinOwner) return;
+  const pin = rememberedPin(pinOwner.id);
+  $("pin-dialog-title").textContent = pinOwner.title;
+  $("pin-known").hidden = !pin;
+  $("pin-missing").hidden = Boolean(pin);
+  input("owner-pin-value").value = pin || "";
+}
+
+function showPinDialog(clip: SavedClip) {
+  pinOwner = clip;
+  $("pin-dialog-status").textContent = "";
+  updatePinDialog();
+  if (!pinDialog.open) pinDialog.showModal();
+}
+
 function renderRecent() {
   const container = $("recent-clips");
   container.replaceChildren();
   const saved = loadSaved();
+  updateOwnerTools();
   if (!saved.length) {
     const empty = document.createElement("p");
     empty.className = "recent-empty";
@@ -191,6 +272,14 @@ function renderRecent() {
     const details = document.createElement("small");
     details.textContent = `${clip.format.toUpperCase()} · หมดอายุ ${date(clip.expiresAt)}`;
     link.append(details);
+    const actions = document.createElement("div");
+    actions.className = "recent-actions";
+    const pinButton = document.createElement("button");
+    pinButton.type = "button";
+    pinButton.className = "pin-action";
+    pinButton.textContent = rememberedPin(clip.id) ? "ดู PIN" : "กู้ PIN";
+    pinButton.setAttribute("aria-label", `ดูหรือกู้ PIN ของคลิป ${clip.title}`);
+    pinButton.addEventListener("click", () => showPinDialog(clip));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "ลบคลิป";
@@ -203,6 +292,7 @@ function renderRecent() {
           method: "DELETE",
           headers: { Authorization: `Bearer ${clip.deleteToken}` },
         });
+        forgetPin(clip.id);
         saveList(loadSaved().filter((item) => item.id !== clip.id));
         if (created?.id === clip.id) {
           created = undefined;
@@ -221,7 +311,8 @@ function renderRecent() {
         remove.disabled = false;
       }
     });
-    row.append(link, remove);
+    actions.append(pinButton, remove);
+    row.append(link, actions);
     container.append(row);
   }
 }
@@ -273,8 +364,10 @@ async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     notify("คัดลอกแล้ว พร้อมส่งต่อ");
+    return true;
   } catch {
     notify("เบราว์เซอร์ไม่อนุญาตให้คัดลอก กรุณาเลือกข้อความแล้วคัดลอกเอง", true);
+    return false;
   }
 }
 
@@ -351,6 +444,71 @@ function togglePreview(show: boolean) {
 
 $("tab-create").addEventListener("click", () => showView("create"));
 $("tab-open").addEventListener("click", () => showView("open"));
+input("open-id").addEventListener("input", updateOwnerTools);
+$("owner-pin").addEventListener("click", () => {
+  const owner = ownerForOpenClip();
+  if (owner) showPinDialog(owner);
+});
+$("pin-dialog-close").addEventListener("click", () => pinDialog.close());
+$("pin-reset-start").addEventListener("click", () => {
+  $("pin-known").hidden = true;
+  $("pin-missing").hidden = false;
+  $("pin-dialog-status").textContent = "";
+});
+pinDialog.addEventListener("close", () => {
+  pinOwner = undefined;
+  input("owner-pin-value").value = "";
+});
+for (const name of ["owner-copy-pin", "owner-copy-invitation"]) {
+  $(name).addEventListener("click", async () => {
+    if (!pinOwner) return;
+    const pin = rememberedPin(pinOwner.id);
+    if (!pin) return;
+    const text =
+      name === "owner-copy-pin"
+        ? pin
+        : `${pinOwner.title}\n${shareUrl(pinOwner.id)}\nPIN: ${pin}\nหมดอายุ: ${date(pinOwner.expiresAt)}`;
+    const copied = await copy(text);
+    if (pinDialog.open) {
+      $("pin-dialog-status").textContent = copied
+        ? "คัดลอกแล้ว พร้อมส่งต่อ"
+        : "กรุณาเลือก PIN แล้วคัดลอกเอง";
+    }
+  });
+}
+$("reset-pin").addEventListener("click", async () => {
+  if (!pinOwner) return;
+  const owner = pinOwner;
+  const button = $<HTMLButtonElement>("reset-pin");
+  button.disabled = true;
+  $("pin-dialog-status").textContent = "กำลังออก PIN ใหม่…";
+  try {
+    const result = await api<{ id: string; pin: string }>(
+      `/api/clips/${owner.id}/pin`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${owner.deleteToken}` },
+      },
+    );
+    rememberPin(owner.id, result.pin, owner.expiresAt);
+    if (created?.id === owner.id) {
+      created.pin = result.pin;
+      $("created-pin").textContent = result.pin;
+    }
+    renderRecent();
+    if (pinDialog.open && pinOwner?.id === owner.id) {
+      updatePinDialog();
+      $("pin-dialog-status").textContent =
+        "ออก PIN ใหม่แล้ว กรุณาส่ง PIN ใหม่นี้ให้ผู้รับ";
+    }
+  } catch (error) {
+    if (pinDialog.open && pinOwner?.id === owner.id) {
+      $("pin-dialog-status").textContent = (error as Error).message;
+    }
+  } finally {
+    button.disabled = false;
+  }
+});
 contentInput.addEventListener("input", updateSize);
 input("file-input").addEventListener("change", () => {
   void importFile(input("file-input").files?.[0]);
@@ -395,6 +553,7 @@ createForm.addEventListener("submit", async (event) => {
         ttlSeconds: Number(data.get("expiry")),
       }),
     });
+    rememberPin(clip.id, clip.pin!, clip.expiresAt);
     showCreated(clip);
     const saved = saveList(
       [
@@ -505,6 +664,7 @@ const initialId = new URL(window.location.href).searchParams.get("clip");
 if (initialId) {
   showView("open");
   input("open-id").value = initialId;
+  updateOwnerTools();
   input("open-pin").focus();
 }
 void api<{ status: string }>("/health")
