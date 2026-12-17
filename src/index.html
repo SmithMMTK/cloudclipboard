@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta http-equiv="Content-Security-Policy" content="APP_CSP" />
+    <meta
+      name="description"
+      content="แชร์ข้อความและไฟล์ TXT, HTML, Markdown ด้วยลิงก์และ PIN ที่หมดอายุได้"
+    />
+    <title>CloudClipboard — วางไว้ ส่งต่อได้</title>
+    <script>
+      (() => {
+        const param = new URLSearchParams(window.location.search).get(
+          "clawpilotTheme",
+        );
+        const theme =
+          param ||
+          (window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <style>
+      /* APP_STYLES */
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">ข้ามไปเนื้อหา</a>
+    <header class="site-header">
+      <a class="brand" href="?" aria-label="CloudClipboard หน้าแรก">
+        <span class="brand-icon" aria-hidden="true">
+          <svg
+            width="23"
+            height="23"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+          >
+            <path d="M8 5H6a2 2 0 0 0-2 2v13h14V7a2 2 0 0 0-2-2h-2" />
+            <rect x="8" y="3" width="6" height="4" rx="1" />
+            <path d="M8 11h6M8 15h4M18 11h3v10H9" />
+          </svg>
+        </span>
+        Cloud<span>Clipboard</span>
+      </a>
+      <div class="header-actions">
+        <span id="service-status" class="service-status" role="status"
+          >กำลังเชื่อมต่อ</span
+        >
+        <button
+          id="theme-toggle"
+          class="icon-button"
+          type="button"
+          aria-label="สลับธีมสว่างและมืด"
+        >
+          <svg
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="intro">
+        <div>
+          <p class="eyebrow">
+            <span aria-hidden="true">↗</span> A LITTLE SPACE BETWEEN DEVICES
+          </p>
+          <h1>วางไว้ตรงนี้<span class="accent"> ส่งต่อได้ทุกที่.</span></h1>
+          <p class="intro-copy">
+            ข้อความ โค้ด หรือโน้ตชิ้นต่อไปของคุณ — แชร์ด้วยลิงก์และ PIN ไม่ต้องติดตั้งแอป
+          </p>
+        </div>
+        <span class="privacy-note"
+          ><span class="status-dot" aria-hidden="true"></span>
+          มีวันหมดอายุเสมอ</span
+        >
+      </section>
+
+      <nav class="tabs" aria-label="เลือกการใช้งาน">
+        <button
+          id="tab-create"
+          class="tab active"
+          type="button"
+          aria-pressed="true"
+        >
+          สร้างคลิปใหม่ <span aria-hidden="true">↗</span>
+        </button>
+        <button id="tab-open" class="tab" type="button" aria-pressed="false">
+          เปิดคลิปด้วย PIN
+        </button>
+      </nav>
+
+      <div id="notice" class="notice" role="status" hidden></div>
+
+      <section id="create-panel" aria-labelledby="composer-heading">
+        <form id="create-form" class="compose-grid">
+          <div class="card editor-card" id="drop-zone">
+            <div class="card-heading">
+              <div>
+                <h2 id="composer-heading">พื้นที่ของข้อความ</h2>
+                <p>เริ่มพิมพ์ วางข้อความ หรือลากไฟล์มาวาง</p>
+              </div>
+              <span class="small-tag">256 KiB MAX</span>
+            </div>
+            <label class="sr-only" for="clip-title">ชื่อคลิป</label>
+            <input
+              id="clip-title"
+              class="title-input"
+              name="title"
+              maxlength="120"
+              placeholder="ตั้งชื่อคลิปนี้ (ไม่บังคับ)"
+              autocomplete="off"
+            />
+            <label class="sr-only" for="clip-content">ข้อความที่ต้องการแชร์</label>
+            <textarea
+              id="clip-content"
+              name="content"
+              required
+              spellcheck="false"
+              placeholder="วางข้อความของคุณที่นี่…&#10;&#10;# ไอเดียดี ๆ เริ่มต้นจากโน้ตสั้น ๆ&#10;รองรับข้อความธรรมดา HTML และ Markdown"
+            ></textarea>
+            <div class="editor-footer">
+              <label class="file-button" for="file-input"
+                ><span aria-hidden="true">＋</span> นำเข้าไฟล์</label
+              >
+              <input
+                id="file-input"
+                class="sr-only"
+                type="file"
+                accept=".txt,.text,.html,.htm,.md,.markdown,text/plain,text/html,text/markdown"
+              />
+              <span id="byte-count" class="muted mono">0 / 256 KiB</span>
+            </div>
+          </div>
+
+          <aside class="card settings-card">
+            <p class="eyebrow">MAKE IT SHAREABLE</p>
+            <h2>พร้อมส่งต่อ</h2>
+            <fieldset>
+              <legend>ประเภทเนื้อหา</legend>
+              <div class="format-options">
+                <label
+                  ><input type="radio" name="format" value="txt" checked /><span
+                    >TXT</span
+                  ></label
+                >
+                <label
+                  ><input type="radio" name="format" value="html" /><span
+                    >HTML</span
+                  ></label
+                >
+                <label
+                  ><input type="radio" name="format" value="md" /><span
+                    >MD</span
+                  ></label
+                >
+              </div>
+            </fieldset>
+            <label class="field-label" for="clip-expiry"
+              >เก็บคลิปไว้นานเท่าไร</label
+            >
+            <select id="clip-expiry" name="expiry">
+              <option value="3600">1 ชั่วโมง</option>
+              <option value="86400" selected>24 ชั่วโมง</option>
+              <option value="604800">7 วัน</option>
+            </select>
+            <div class="security-summary">
+              <span class="lock-icon" aria-hidden="true">⌑</span>
+              <div>
+                <strong>เปิดได้เมื่อมี PIN</strong>
+                <p>สร้าง PIN สุ่ม 8 หลักให้อัตโนมัติ และจำกัดการลองรหัส</p>
+              </div>
+            </div>
+            <button
+              id="create-button"
+              class="button primary wide"
+              type="submit"
+            >
+              สร้างคลิปและลิงก์ <span aria-hidden="true">↗</span>
+            </button>
+            <p class="fine-print">
+              ผู้รับไม่ต้องสมัครสมาชิก<br />อย่าใช้ส่งรหัสผ่านหรือข้อมูลลับ
+            </p>
+          </aside>
+        </form>
+
+        <section
+          id="created-panel"
+          class="card result-card"
+          aria-labelledby="created-heading"
+          hidden
+        >
+          <div class="result-header">
+            <div>
+              <p class="eyebrow">READY TO GO</p>
+              <h2 id="created-heading">คลิปพร้อมส่งแล้ว</h2>
+              <p id="created-expiry" class="muted"></p>
+            </div>
+            <button id="new-clip" class="button secondary" type="button">
+              สร้างอีกคลิป ＋
+            </button>
+          </div>
+          <div class="share-grid">
+            <div class="pin-card">
+              <span class="field-label">PIN สำหรับผู้รับ</span
+              ><strong id="created-pin" class="pin-code mono"></strong
+              ><button class="text-button" type="button" data-copy="pin">
+                คัดลอก PIN
+              </button>
+              <p class="fine-print">เก็บ PIN นี้ไว้ ระบบจะไม่แสดงอีกหลังรีเฟรช</p>
+            </div>
+            <div class="share-fields">
+              <label class="field-label" for="share-url"
+                >ลิงก์แชร์ — ต้องกรอก PIN</label
+              >
+              <div class="copy-field">
+                <input id="share-url" readonly /><button
+                  type="button"
+                  data-copy="share"
+                  aria-label="คัดลอกลิงก์แชร์"
+                >
+                  คัดลอก
+                </button>
+              </div>
+              <label class="field-label" for="direct-url"
+                >Direct URI — เนื้อหาต้นฉบับ</label
+              >
+              <div class="copy-field">
+                <input id="direct-url" readonly /><button
+                  type="button"
+                  data-copy="raw"
+                  aria-label="คัดลอก Direct URI"
+                >
+                  คัดลอก
+                </button>
+              </div>
+              <p id="direct-note" class="fine-print"></p>
+              <div class="button-row">
+                <button
+                  id="copy-invitation"
+                  class="button primary"
+                  type="button"
+                >
+                  คัดลอกลิงก์พร้อม PIN</button
+                ><a
+                  id="created-download"
+                  class="button secondary"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  >ดาวน์โหลดไฟล์</a
+                >
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section id="open-panel" hidden>
+        <form id="unlock-form" class="card unlock-card">
+          <p class="eyebrow">SOMETHING WAS SHARED WITH YOU</p>
+          <h2>เปิดข้อความที่ส่งมา</h2>
+          <p class="muted">ใส่ลิงก์หรือ Clip ID และ PIN ที่ได้รับจากผู้ส่ง</p>
+          <label class="field-label" for="open-id">ลิงก์แชร์ หรือ Clip ID</label>
+          <input
+            id="open-id"
+            required
+            autocomplete="off"
+            placeholder="https://…/?clip=… หรือ Clip ID"
+          />
+          <label class="field-label" for="open-pin">PIN 8 หลัก</label>
+          <input
+            id="open-pin"
+            class="pin-input mono"
+            inputmode="numeric"
+            pattern="[0-9]{8}"
+            maxlength="8"
+            minlength="8"
+            required
+            autocomplete="off"
+            placeholder="00000000"
+          />
+          <button id="unlock-button" class="button primary wide" type="submit">
+            เปิดคลิป <span aria-hidden="true">↗</span>
+          </button>
+        </form>
+        <section id="reader-panel" class="card reader-card" hidden>
+          <div class="card-heading">
+            <div>
+              <span id="reader-format" class="small-tag"></span>
+              <h2 id="reader-title"></h2>
+              <p id="reader-expiry"></p>
+            </div>
+            <button id="copy-content" class="button secondary" type="button">
+              คัดลอกข้อความ
+            </button>
+          </div>
+          <div class="reader-toolbar">
+            <div class="segmented">
+              <button
+                id="view-source"
+                class="active"
+                type="button"
+                aria-pressed="true"
+              >
+                ต้นฉบับ</button
+              ><button id="view-preview" type="button" aria-pressed="false">
+                Preview
+              </button>
+            </div>
+            <div class="button-row">
+              <button id="reader-copy-raw" class="text-button" type="button">
+                คัดลอก Direct URI</button
+              ><a
+                id="reader-download"
+                class="text-button"
+                target="_blank"
+                rel="noopener noreferrer"
+                >ดาวน์โหลด</a
+              >
+            </div>
+          </div>
+          <pre id="reader-source" tabindex="0"></pre>
+          <iframe
+            id="reader-preview"
+            title="ตัวอย่างเนื้อหาแบบ sandbox ไม่รันสคริปต์"
+            sandbox=""
+            referrerpolicy="no-referrer"
+            hidden
+          ></iframe>
+          <p class="reader-note fine-print">
+            Preview ไม่รันสคริปต์หรือโหลดทรัพยากรภายนอก · Direct URI มีอายุไม่เกิน 15 นาที
+            เปิดคลิปอีกครั้งเพื่อรับลิงก์ใหม่
+          </p>
+        </section>
+      </section>
+
+      <section class="recent-section" aria-labelledby="recent-heading">
+        <div class="section-heading">
+          <h2 id="recent-heading">คลิปที่คุณสร้างบนเครื่องนี้</h2>
+          <span class="fine-print"
+            >เก็บเฉพาะข้อมูลสำหรับจัดการ ไม่เก็บเนื้อหาหรือ PIN</span
+          >
+        </div>
+        <div id="recent-clips" class="recent-clips"></div>
+      </section>
+      <footer>
+        <span
+          >CloudClipboard <span class="muted">/</span> เล็กน้อย แต่ส่งต่อได้มาก</span
+        ><span>ไม่ใช่การเข้ารหัสแบบ end-to-end · คลิปหมดอายุจะเปิดไม่ได้ทันที</span>
+      </footer>
+    </main>
+    <noscript>ต้องเปิด JavaScript เพื่อใช้งาน CloudClipboard</noscript>
+    <script>
+      /* APP_SCRIPT */
+    </script>
+  </body>
+</html>

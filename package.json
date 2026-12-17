@@ -1,0 +1,29 @@
+{
+  "name": "cloudclipboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --local && wrangler d1 migrations apply cloudclipboard --local && wrangler dev --local --ip 127.0.0.1 --port 8787 --var ENVIRONMENT:development --var CLIP_SECRET:local-development-only",
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.worker.json --noEmit",
+    "format": "prettier --write .",
+    "lint": "prettier --check . && npm run typecheck",
+    "test": "node --test tests/worker.test.mjs",
+    "test:e2e": "playwright test",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "dompurify": "^3.3.0",
+    "marked": "^17.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@playwright/test": "^1.57.0",
+    "esbuild": "^0.27.0",
+    "miniflare": "latest",
+    "prettier": "^3.7.0",
+    "typescript": "^5.9.0",
+    "wrangler": "4.172.1"
+  }
+}
